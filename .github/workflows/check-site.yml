@@ -1,0 +1,35 @@
+name: Verify public transfer site
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/check-site.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  public-files:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Compare live HTML, styles, scripts, artwork and fonts to the published tree
+        run: |
+          python3 - <<'PY'
+          from urllib.request import urlopen
+          from pathlib import Path
+          import hashlib,os,time
+          time.sleep(35)
+          base="https://codvvex01.github.io/kgrv-transfer/"
+          report=[]
+          for name in ['','index.html','portal.css','portal.js','catalog.js','stack.svg','bar.svg','latin.woff2','cyrillic.woff2','OFL.txt']:
+              with urlopen(base+name,timeout=12) as res:
+                  assert res.status==200 and res.geturl()==base+name
+                  data=res.read()
+              assert data==Path(name or 'index.html').read_bytes(),name
+              report.append((name or '/',hashlib.sha256(data).hexdigest()))
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:
+              print('Verified 10 live HTTP responses and SHA-256 against the site tree',file=f)
+              for path,digest in report:print(f'- {path}  `{digest}`',file=f)
+          PY
